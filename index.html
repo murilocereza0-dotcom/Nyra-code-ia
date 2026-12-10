@@ -142,6 +142,53 @@ transform: translate(-2px, -3px);
   <div class="barra"><b></b></div><small>Ligando o núcleo...</small>
 </div>
 <!--/abre-->
+<!--abre3d-->
+<style>
+/* sem barra de rolagem (a rolagem continua funcionando) */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+
+#abre.em3d .nucleo{width:170px;height:170px;perspective:700px}
+#abre.em3d .gira{position:relative;width:112px;height:112px;transform-style:preserve-3d;animation:ab360 1.6s linear infinite}
+#abre.em3d .gira svg{position:absolute;inset:0;width:112px;height:112px;filter:none;animation:none}
+#abre.em3d .gira .face{backface-visibility:hidden}
+#abre.em3d .gira .miolo *{opacity:.45}
+#abre.em3d .nucleo i{inset:6px;border-width:2px;animation:abOrbitaA 1.9s linear infinite}
+#abre.em3d .nucleo i+i{inset:-14px;opacity:.8;animation:abOrbitaB 2.8s linear infinite reverse}
+#abre.em3d .nucleo::before{content:"";position:absolute;inset:-30px;background:radial-gradient(closest-side,#a855f788,#a855f733 55%,#a855f700);animation:abPulsa 1.6s ease-in-out infinite}
+#abre.em3d .nucleo::after{content:"";position:absolute;left:25px;right:25px;bottom:-16px;height:14px;background:radial-gradient(closest-side,#22d3ee99,#22d3ee00);animation:abSombra .8s ease-in-out infinite}
+@keyframes ab360{from{transform:rotateX(-8deg) rotateY(0)}to{transform:rotateX(-8deg) rotateY(360deg)}}
+@keyframes abOrbitaA{from{transform:rotateX(74deg) rotateY(-16deg) rotate(0)}to{transform:rotateX(74deg) rotateY(-16deg) rotate(360deg)}}
+@keyframes abOrbitaB{from{transform:rotateX(68deg) rotateY(30deg) rotate(0)}to{transform:rotateX(68deg) rotateY(30deg) rotate(360deg)}}
+@keyframes abPulsa{50%{opacity:.5;transform:scale(1.15)}}
+@keyframes abSombra{50%{transform:scaleX(.35);opacity:.6}}
+</style>
+<script>
+// logo sólido na abertura: frente, miolo em camadas e verso, para girar 360 graus
+(() => {
+  const abre = document.getElementById("abre"), logo = abre && abre.querySelector(".nucleo svg");
+  if (!logo) return;
+  try { if (localStorage.getItem("nyra-cinema") === "0") return; } catch {}
+  abre.classList.add("em3d");
+  const gira = document.createElement("div");
+  gira.className = "gira";
+  const camada = (classe, transformar) => {
+    const c = logo.cloneNode(true);
+    c.setAttribute("class", classe);
+    c.style.transform = transformar;
+    return c;
+  };
+  for (let z = -7; z <= 7; z++) {
+    const miolo = camada("miolo", "translateZ(" + z + "px)");
+    // o miolo é só o hexágono (o primeiro desenho)
+    [...miolo.children].slice(1).forEach((parte) => parte.remove());
+    gira.append(miolo);
+  }
+  gira.append(camada("face", "rotateY(180deg) translateZ(8px)"), camada("face", "translateZ(8px)"));
+  logo.replaceWith(gira);
+})();
+</script>
+<!--/abre3d-->
 
 <header>
   <button id="abrirMenu" aria-label="Menu">☰</button>
@@ -157,24 +204,8 @@ transform: translate(-2px, -3px);
       <option value="">Linguagem automática</option>
       <option>HTML e CSS</option><option>JavaScript</option><option>Python</option><option>Java</option><option>Rust</option><option>C++</option>
     </select>
-      <button type="button" id="mais">+</button>
-
-<div id="menu-mais" hidden>
-  <button type="button" id="mais">+</button>
-
-<div id="menu-mais" hidden>
-  <label id="think-opcao">
-    <input id="think" type="checkbox">
-    <span>🧠 Pensar mais</span>
-  </label>
-  <small>Faz uma análise mais profunda antes de responder.</small>
-</div>
-    <input id="think" type="checkbox">
-    <span>🧠 Pensar mais</span>
-  </label>
-  <small>Faz uma análise mais profunda antes de responder.</small>
-</div>
-</label>
+<button type="button" id="mais" aria-label="Opções">+</button>
+<div id="menu-mais" class="nyra-pop" hidden><input id="think" type="checkbox" aria-label="Pensar mais"></div>
 <button id="enviar">Enviar</button>
   </div>
 </form>
@@ -211,8 +242,14 @@ $('mais').onclick = () => {
 $('think').onchange = () => {
   $('menu-mais').hidden = true;
 };
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#menu-mais, #mais, #chips')) $('menu-mais').hidden = true;
+});
 const ler = (chave, padrao) => { try { return JSON.parse(localStorage.getItem(chave)) ?? padrao; } catch { return padrao; } };
 const gravar = (chave, valor) => { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch {} };
+// "Pensar mais" continua ligado depois de recarregar a página
+$('think').checked = ler('nyra-pensar', false) === true;
+$('think').addEventListener('change', () => gravar('nyra-pensar', $('think').checked));
 
 const config = Object.assign({ nome: '', tamanho: 'normal', criatividade: 0.3, fonte: '15px', extra: '', linguagem: '' }, ler('nyra-config', {}));
 let conversas = ler('nyra-conversas', []);
@@ -226,7 +263,45 @@ const elemento = (tag, classe, texto) => {
   return el;
 };
 const logo = () => $('logo').content.firstElementChild.cloneNode(true);
-const salvar = () => gravar('nyra-conversas', conversas);
+let avisouCheio = false;
+const salvar = () => {
+  try { localStorage.setItem('nyra-conversas', JSON.stringify(conversas)); }
+  catch {
+    if (!avisouCheio) alert('Não consegui salvar a conversa. Se o armazenamento encheu, apague conversas antigas no menu.');
+    avisouCheio = true;
+  }
+};
+// arquivos anexados que vão junto com a próxima mensagem
+let anexos = [];
+let verAnexos = () => {};
+const titulo = (c) => c.mensagens[0]?.mostrar || c.mensagens[0]?.content;
+function comAnexos(texto) {
+  if (!anexos.length) return texto;
+  const pedido = texto || 'Analise o que anexei.';
+  const partes = anexos.map((a) => {
+    const cerca = a.texto.includes('```') ? '````' : '```';
+    return 'Arquivo ' + a.nome + ':\n' + cerca + a.lingua + '\n' + a.texto.replace(/\n+$/, '') + '\n' + cerca;
+  });
+  const mensagem = {
+    content: pedido + '\n\n' + partes.join('\n\n'),
+    mostrar: pedido,
+    anexo: anexos.map((a) => a.nome + ' (' + a.linhas + (a.linhas === 1 ? ' linha)' : ' linhas)')).join(', ')
+  };
+  anexos = [];
+  verAnexos();
+  return mensagem;
+}
+// manda só o necessário (quem falou e o texto), sem estourar o tamanho do pedido
+function recentes(mensagens) {
+  const saida = [];
+  let total = 0;
+  for (let i = mensagens.length - 1; i >= 0 && saida.length < 30; i--) {
+    total += mensagens[i].content.length;
+    if (saida.length && total > 120000) break;
+    saida.unshift({ role: mensagens[i].role, content: mensagens[i].content });
+  }
+  return saida;
+}
 const rolar = () => $('chat').scrollTop = $('chat').scrollHeight;
 
 function copiar(botao, texto) {
@@ -258,7 +333,10 @@ function desenharMensagem(m) {
   quem.append(elemento('time', '', m.hora));
   const texto = elemento('div', 'texto');
   if (m.role === 'assistant') formatar(texto, m.content);
-  else texto.textContent = m.content;
+  else {
+    texto.textContent = m.mostrar ?? m.content;
+    if (m.anexo) texto.append(elemento('span', 'anexo', m.anexo));
+  }
   caixa.append(quem, texto);
   $('chat').append(caixa);
   return { caixa, texto };
@@ -267,12 +345,13 @@ function acoes(caixa, m) {
   const div = elemento('div', 'acoes');
   div.append(
     botao('Copiar resposta', (b) => copiar(b, m.content)),
+    botao('Refazer', () => refazer(atual), 'continuar'),
     botao('Continuar', () => enviar('Continue a resposta anterior exatamente de onde parou, sem repetir o que já foi escrito.'), 'continuar'));
   caixa.append(div);
 }
 function desenhar() {
   $('chat').textContent = '';
-  $('titulo').textContent = atual.mensagens[0]?.content || 'Nova conversa';
+  $('titulo').textContent = titulo(atual) || 'Nova conversa';
   if (!atual.mensagens.length) {
     const v = elemento('div', 'vazio');
     v.append(logo(), elemento('h1', '', 'NYRA CODE AI'), elemento('p', '', 'Beyond the code.'));
@@ -289,7 +368,7 @@ function listar() {
   for (const c of conversas) {
     const linha = elemento('div', 'conversa' + (c === atual ? ' atual' : ''));
     linha.append(
-      botao(c.mensagens[0]?.content || 'Conversa', () => { trocar(c); $('menu').close(); }),
+      botao(titulo(c) || 'Conversa', () => { trocar(c); $('menu').close(); }),
       botao('✕', () => {
         if (!confirm('Apagar essa conversa?')) return;
         conversas = conversas.filter((x) => x !== c);
@@ -306,12 +385,25 @@ function trocar(c) {
   desenhar();
 }
 
+function refazer(conversa) {
+  if (parar || conversa !== atual) return;
+  const m = conversa.mensagens;
+  const i = m.map((x) => x.role).lastIndexOf('user');
+  if (i < 0) return;
+  if ([...document.querySelectorAll('#chat .user')].pop()?.querySelector('.minha-foto')) return alert('Para refazer com imagem, envie a foto de novo.');
+  const { content, mostrar, anexo } = m[i];
+  m.splice(i);
+  if (!m.length) conversas = conversas.filter((c) => c !== conversa);
+  enviar({ content, mostrar, anexo });
+}
+
 async function enviar(pergunta) {
-  if (parar || !pergunta) return;
+  const nova = typeof pergunta === 'string' ? { content: pergunta } : pergunta;
+  if (parar || !nova.content) return;
   const conversa = atual;
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   if (!conversa.mensagens.length) conversas.unshift(conversa);
-  conversa.mensagens.push({ role: 'user', content: pergunta, hora: hora() });
+  conversa.mensagens.push({ role: 'user', ...nova, hora: hora() });
   salvar();
   desenhar();
   const resposta = { role: 'assistant', content: '', hora: hora() };
@@ -319,20 +411,38 @@ async function enviar(pergunta) {
   parar = new AbortController();
   $('enviar').textContent = 'Parar';
   const inicio = Date.now();
-  const relogio = () => $('processando').textContent = 'Nyra está processando há ' + Math.round((Date.now() - inicio) / 1000) + 's';
+  const fundo = $('think').checked;
+  const pedidoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const meu = parar;
+  let etapa = '';
+  const mostrar = () => $('processando').textContent = 'Nyra está ' + (etapa || (fundo ? 'pensando a fundo' : 'processando')) +
+    ' há ' + Math.round((Date.now() - inicio) / 1000) + 's';
+  const relogio = () => {
+    mostrar();
+    if (fundo) fetch('/etapa?id=' + pedidoId).then((r) => r.ok ? r.text() : '')
+      .then((t) => { etapa = t; if (parar === meu) mostrar(); }).catch(() => {});
+  };
   relogio();
   const timer = setInterval(relogio, 1000);
   $('processando').style.display = 'block';
   rolar();
   let erro = '';
+  let agendado = 0;
+  window.nyraFluindo = true;
+  const pintar = () => {
+    agendado = 0;
+    const noFim = $('chat').scrollHeight - $('chat').scrollTop - $('chat').clientHeight < 80;
+    formatar(texto, resposta.content);
+    if (noFim) rolar();
+  };
   try {
     const r = await fetch('/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-nyra-id': pedidoId },
       signal: parar.signal,
       body: JSON.stringify({
   ...config,
-  mensagens: conversa.mensagens,
+  mensagens: recentes(conversa.mensagens),
   pensar: $('think').checked
 })
     });
@@ -341,14 +451,17 @@ async function enviar(pergunta) {
     while (true) {
       const { value, done } = await leitor.read();
       if (done) break;
-      const noFim = $('chat').scrollHeight - $('chat').scrollTop - $('chat').clientHeight < 80;
       resposta.content += value;
-      formatar(texto, resposta.content);
-      if (noFim) rolar();
+      // resposta longa: redesenha com menos frequência para a tela não travar
+      const espera = resposta.content.length > 12000 ? 420 : resposta.content.length > 3500 ? 240 : 120;
+      agendado ||= setTimeout(pintar, espera);
     }
   } catch (e) {
     if (e.name !== 'AbortError') erro = e.message;
   }
+  clearTimeout(agendado);
+  window.nyraFluindo = false;
+  if (resposta.content) pintar();
   clearInterval(timer);
   $('processando').style.display = 'none';
   $('enviar').textContent = 'Enviar';
@@ -359,6 +472,7 @@ async function enviar(pergunta) {
   }
   if (erro) texto.append(elemento('p', '', 'Deu ruim: ' + erro));
   else if (!resposta.content) texto.textContent = 'Sem resposta.';
+  if (!resposta.content && conversa === atual) caixa.append(botao('Tentar de novo', () => refazer(conversa), 'tentar'));
   salvar();
 }
 
@@ -367,7 +481,7 @@ $('caixa').onsubmit = (e) => {
   if (parar) return parar.abort();
   const pergunta = $('campo').value.trim();
   $('campo').value = '';
-  enviar(pergunta);
+  enviar(comAnexos(pergunta));
 };
 $('novo').onclick = () => trocar({ mensagens: [] });
 $('abrirMenu').onclick = () => { listar(); $('menu').showModal(); };
@@ -394,13 +508,124 @@ for (const chave of Object.keys(config)) {
   };
 }
 fetch('/status').then((r) => r.json()).then((s) => {
-  $('status').textContent = s.chave ? '● Servidor ligado, API configurada' : '● Falta a chave da Groq';
+  window.maxAnexo = s.maxAnexo;
+  $('status').textContent = s.chave ? '● Servidor ligado, API configurada' : '● Falta a chave da API';
   $('modelo').textContent = s.modelo;
 }).catch(() => $('status').textContent = '● Servidor desligado');
 aplicar();
-desenhar();
 </script>
 <script>if (navigator.virtualKeyboard) navigator.virtualKeyboard.overlaysContent = true;</script>
+<!--arquivos-->
+<style>
+.topo>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.topo button{white-space:nowrap;padding-left:8px;padding-right:8px}
+.topo .rodar{margin:0}
+.topo .baixar{display:inline-flex;align-items:center;gap:5px}
+.topo .baixar .ic{width:14px;height:14px}
+.texto .tudo .ic{width:18px;height:18px;vertical-align:-4px;margin-right:8px}
+.texto .tudo{display:block;width:100%;margin:10px 0 4px;padding:13px;border-radius:15px;border:1px solid #22d3ee;background:linear-gradient(120deg,#a855f747,#22d3ee24);color:#f3e8ff;font-weight:600;white-space:normal}
+</style>
+<script>
+// nome de arquivo seguro, com pastas, tirado de um trecho de texto ('' se não for um nome)
+function nomeValido(t) {
+  const n = String(t || '').replace(/^(nome|arquivo|filename|file|title)=/i, '').replace(/^["'`*(\[]+|["'`*)\]:,]+$/g, '').replace(/\\/g, '/');
+  if (!/^[\p{L}\p{N}_.\-\/]{1,120}$/u.test(n)) return '';
+  const limpo = n.split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
+  const ultimo = limpo.split('/').pop() || '';
+  return /\.[A-Za-z][A-Za-z0-9]{0,7}$|^(Dockerfile|Makefile|Procfile|LICENSE|\.gitignore)$/.test(ultimo) ? limpo : '';
+}
+// outros nomes que a IA usa para cada extensão
+const APELIDOS = { py: ['python', 'python3'], js: ['javascript'], jsx: ['javascript'], ts: ['typescript'], tsx: ['typescript'], json: ['jsonc'], gradle: ['groovy'], kts: ['kotlin'], kt: ['kotlin'], md: ['markdown'], yml: ['yaml'], cpp: ['c++'], rs: ['rust'] };
+// divide a resposta em textos e blocos de código
+function partir(texto) {
+  const partes = [];
+  let linhas = [], bloco = null, dentro = false;
+  const fechar = () => {
+    if (!bloco) { partes.push({ texto: linhas.join('\n') }); }
+    else {
+      // às vezes a linguagem vem sozinha na 1ª linha do arquivo ("java" num .java): isso quebra o código
+      const ext = bloco.nome.split('.').pop().toLowerCase(), solta = (linhas[0] || '').trim().toLowerCase();
+      if (bloco.nome && (solta === ext || (APELIDOS[ext] || []).includes(solta))) linhas.shift();
+      partes.push({ ...bloco, codigo: linhas.join('\n') });
+    }
+    linhas = [];
+  };
+  for (const linha of texto.split('\n')) {
+    const m = linha.match(/^[ \t]*(`{3,})([^`]*)$/);
+    if (!bloco && m) {
+      // sem nome na linha das crases? vale um título logo acima, tipo "**main.py**"
+      const acima = [...linhas].reverse().find((l) => l.trim()) || '';
+      const titulo = acima.trim().match(/^(?:#{1,6}\s*|\d+[.)]\s*|[-*]\s+)?[*`]*(?:arquivo:?\s*)?[*`]*([^\s*`]+?)[*`]*:?[*`]*$/i);
+      fechar();
+      const pedacos = m[2].trim().split(/\s+/);
+      const primeiro = nomeValido(pedacos[0]);
+      bloco = {
+        cerca: m[1].length,
+        lingua: primeiro ? primeiro.split('.').pop() : pedacos[0].replace(/[^\w+#-]/g, ''),
+        nome: pedacos.map(nomeValido).find(Boolean) || nomeValido(titulo && titulo[1])
+      };
+    } else if (bloco && m && !dentro && m[1].length >= bloco.cerca && !m[2].trim()) {
+      fechar();
+      bloco = null;
+    } else {
+      // um README pode ter blocos de código dentro dele
+      if (m && /^(md|markdown)$/i.test(bloco?.lingua)) dentro = !dentro && !!m[2].trim();
+      linhas.push(linha);
+    }
+  }
+  fechar();
+  return partes;
+}
+const comIcone = (b) => {
+  b.insertAdjacentHTML('afterbegin', '<svg class=ic viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"></path></svg>');
+  return b;
+};
+const comFim = (t) => t.replace(/\n*$/, '\n');
+const nomeCurto = (n) => (n || '').split('/').pop();
+function nomePadrao(lingua) {
+  const nomes = { html: 'index.html', css: 'style.css', js: 'script.js', javascript: 'script.js', py: 'nyra.py', python: 'nyra.py', json: 'dados.json', ts: 'script.ts', typescript: 'script.ts', java: 'Main.java', c: 'main.c', cpp: 'main.cpp', rust: 'main.rs', kotlin: 'Main.kt', bash: 'script.sh', sh: 'script.sh', shell: 'script.sh', md: 'README.md', markdown: 'README.md', xml: 'arquivo.xml', svg: 'imagem.svg', sql: 'banco.sql', php: 'index.php', lua: 'script.lua', yaml: 'config.yaml', yml: 'config.yml', csv: 'dados.csv' };
+  return nomes[lingua.toLowerCase()] || 'arquivo.txt';
+}
+function baixar(nome, conteudo) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(conteudo);
+  a.download = nome;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+// monta um .zip simples (sem compressão) direto no navegador
+function criarZip(arquivos) {
+  const tabela = Array.from({ length: 256 }, (_, n) => {
+    for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+    return n >>> 0;
+  });
+  const crc = (d) => { let c = 0xffffffff; for (const b of d) c = tabela[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const agora = new Date();
+  const hora = (agora.getHours() << 11) | (agora.getMinutes() << 5) | (agora.getSeconds() >> 1);
+  const dia = ((agora.getFullYear() - 1980) << 9) | ((agora.getMonth() + 1) << 5) | agora.getDate();
+  const campos = (...lista) => {
+    const v = new DataView(new ArrayBuffer(lista.reduce((n, [, t]) => n + t, 0)));
+    let p = 0;
+    for (const [valor, t] of lista) { if (t === 4) v.setUint32(p, valor, true); else v.setUint16(p, valor, true); p += t; }
+    return new Uint8Array(v.buffer);
+  };
+  const partes = [], indice = [];
+  let posicao = 0;
+  for (const [caminho, texto] of arquivos) {
+    const nome = new TextEncoder().encode(caminho), dados = new TextEncoder().encode(texto), soma = crc(dados);
+    const comum = [[20, 2], [0x800, 2], [0, 2], [hora, 2], [dia, 2], [soma, 4], [dados.length, 4], [dados.length, 4], [nome.length, 2], [0, 2]];
+    partes.push(campos([0x04034b50, 4], ...comum), nome, dados);
+    indice.push(campos([0x02014b50, 4], [20, 2], ...comum, [0, 2], [0, 2], [0, 2], [0, 4], [posicao, 4]), nome);
+    posicao += 30 + nome.length + dados.length;
+  }
+  const tamanho = indice.reduce((n, p) => n + p.length, 0);
+  const fim = campos([0x06054b50, 4], [0, 2], [0, 2], [arquivos.size, 2], [arquivos.size, 2], [tamanho, 4], [posicao, 4], [0, 2]);
+  return new Blob([...partes, ...indice, fim], { type: 'application/zip' });
+}
+</script>
+<!--/arquivos-->
 <!--polida-->
 <style>
 header{border:0;gap:4px}
@@ -428,24 +653,49 @@ pre+button{display:block;margin-left:auto;background:none;border:0}
 #enviar::after{content:"↑";font-size:22px;color:#fff}
 #enviar.parando::after{content:"■";font-size:16px}
 footer{display:none}
+.texto a{color:var(--ciano);overflow-wrap:anywhere}
+.tabela{overflow-x:auto;margin:8px 0;border:1px solid var(--linha);border-radius:14px;white-space:normal}
+.tabela table{width:100%;border-collapse:collapse;font-size:.9em}
+.tabela th,.tabela td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--linha);min-width:90px}
+.tabela th{background:#1b0f33;color:#d8b4fe}
+.tabela tr:last-child td{border-bottom:0}
+.tentar{display:block;margin-top:8px}
 </style>
 <script>
 (() => {
   const emLinha = (el, linha) => {
-    linha.split(/(\*\*[^*]+\*\*|`[^`]+`)/).forEach((p, i) => {
+    linha.split(/(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s<>"'`()\[\]【】*|]+)/).forEach((p, i) => {
       if (i % 2 === 0) return el.append(p);
+      if (p.startsWith('http')) {
+        const url = p.replace(/[.,;:!?]+$/, ''), a = elemento('a', '', url);
+        a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        return el.append(a, p.slice(url.length));
+      }
       if (p[0] === '`') el.append(elemento('code', '', p.slice(1, -1)));
       else emLinha(el.appendChild(elemento('strong')), p.slice(2, -2));
     });
   };
   formatar = (el, texto) => {
     el.textContent = '';
-    texto.split(/^[ \t]*```/m).forEach((parte, i) => {
-      if (i % 2) {
-        const codigo = parte.replace(/^[\w+#-]*\n/, '');
+    partir(texto).forEach((pedaco) => {
+      if (pedaco.codigo !== undefined) {
+        const codigo = pedaco.codigo;
         return el.append(elemento('pre', '', codigo), botao('Copiar código', (b) => copiar(b, codigo)));
       }
+      const parte = pedaco.texto;
+      let tabela = null;
       parte.replace(/^\n+|\s+$/g, '').split('\n').forEach((linha, j, todas) => {
+        const separa = (l) => /^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l || '');
+        const ehLinha = /^\s*\|.*\|\s*$/.test(linha);
+        if (ehLinha && (tabela || separa(todas[j + 1]))) {
+          if (separa(linha)) return;
+          const topo = !tabela;
+          if (topo) tabela = el.appendChild(elemento('div', 'tabela')).appendChild(elemento('table'));
+          const tr = tabela.insertRow();
+          linha.trim().slice(1, -1).split('|').forEach((v) => emLinha(tr.appendChild(elemento(topo ? 'th' : 'td')), v.trim()));
+          return;
+        }
+        tabela = null;
         const cab = linha.match(/^#{1,6}\s+(.*)/);
         if (/^\s*---+\s*$/.test(linha)) return el.append(document.createElement('hr'));
         if (cab) return emLinha(el.appendChild(elemento('strong', 'cab')), cab[1]);
@@ -457,7 +707,6 @@ footer{display:none}
   const b = document.getElementById('enviar');
   new MutationObserver(() => b.classList.toggle('parando', b.textContent === 'Parar')).observe(b, { childList: true });
   document.getElementById('campo').rows = 1;
-  desenhar();
 })();
 </script>
 <!--/polida-->
@@ -501,49 +750,11 @@ input[type=checkbox]{accent-color:#a855f7;width:18px;height:18px;flex:none}
 .nyra-pop label{display:flex;align-items:center;gap:10px;font-weight:600}
 .nyra-pop p,.nyra-pop small{margin:6px 0 0;font-size:.85em;color:#9d8fbb}
 </style>
-<script>
-(() => {
-  const marca = [...document.querySelectorAll('input[type=checkbox]')].find((c) => (c.closest('label') || c.parentElement).textContent.includes('Pensar mais'));
-  if (!marca) return;
-  const mais = [...document.querySelectorAll('button')].filter((b) => b.id !== 'novo' && b.textContent.trim() === '+');
-  let pop = marca.parentElement;
-  while (pop.parentElement && !mais.some((b) => pop.contains(b))) pop = pop.parentElement;
-  const dentro = mais.filter((b) => pop.contains(b)), fora = mais.filter((b) => !pop.contains(b));
-  if (!dentro.length || !fora.length || pop.contains(document.getElementById('campo'))) return;
-  pop.classList.add('nyra-pop');
-  dentro.forEach((b) => b.style.display = 'none');
-})();
-</script>
 <!--/gira-->
 <!--fundo--><style>
 body{background:radial-gradient(ellipse 100% 40% at 50% 42%,#180b31,#05020a) #05020a}
 #linhas{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-</style><canvas id="linhas"></canvas>
-<script>
-(() => {
-  document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.content = '#05020a');
-  const c = document.getElementById('linhas'), x = c.getContext('2d');
-  const desenho = (t) => {
-    const r = devicePixelRatio || 1, l = c.clientWidth, a = c.clientHeight;
-    const w = Math.round(l * r), h = Math.round(a * r);
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    x.setTransform(r, 0, 0, r, 0, 0);
-    x.clearRect(0, 0, l, a);
-    for (let i = 0; i < 7; i++) {
-      const cor = i % 3 ? '#a855f7' : '#22d3ee';
-      x.beginPath();
-      for (let p = -3; p <= l + 3; p += 3) x.lineTo(p, a * (0.05 + i * 0.15) + Math.sin(p / 70 + t / (1400 + i * 220) + i) * 22 + Math.sin(p / 33 - t / 2100) * 5);
-      for (const [grossura, forca] of [[9, '0d'], [4, '1c'], [1.2, '80']]) {
-        x.lineWidth = grossura;
-        x.strokeStyle = cor + forca;
-        x.stroke();
-      }
-    }
-    requestAnimationFrame(desenho);
-  };
-  requestAnimationFrame(desenho);
-})();
-</script><!--/fundo--><!--bonito-->
+</style><script>document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.content = '#05020a');</script><!--/fundo--><!--bonito-->
 <style>
 #chat{mask-image:linear-gradient(#0000,#000 32px,#000 calc(100% - var(--base,0px) - 28px),#000c calc(100% - var(--base,0px) + 24px),#0007)}
 header{position:relative}
@@ -563,29 +774,88 @@ header::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:1p
 <script>
 (() => {
   const antes = formatar;
-  formatar = (el, texto) => {
-    antes(el, texto);
-    const partes = texto.split(/^[ \t]*```/m);
-    el.querySelectorAll('pre').forEach((pre, i) => {
-      const lingua = (partes[i * 2 + 1].match(/^([\w+#-]*)\n/) || [])[1] || 'código';
-      const com = /^(py|python|bash|sh|shell|yaml)$/i.test(lingua) ? '#.*' : '\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/|<!--[\\s\\S]*?-->';
-      const re = new RegExp('(' + com + ')|("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\')|\\b(const|let|var|function|return|if|else|for|while|in|def|class|import|from|new|async|await|public|static|void|True|False|None|true|false|null)\\b|\\b(\\d+(?:\\.\\d+)?)\\b', 'g');
-      const codigo = pre.textContent;
-      let fim = 0;
-      pre.textContent = '';
-      for (const m of codigo.matchAll(re)) {
-        pre.append(codigo.slice(fim, m.index), elemento('span', m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : 'n', m[0]));
-        fim = m.index + m[0].length;
+  // onde a resposta já fechou os blocos de código: essa parte não precisa ser refeita enquanto o texto cresce
+  const prefixoEstavel = (texto) => {
+    let i = 0, ultima = 0, bloco = null, dentro = false;
+    while (i <= texto.length) {
+      const nl = texto.indexOf('\n', i);
+      const fim = nl < 0 ? texto.length : nl;
+      const linha = texto.slice(i, fim);
+      const m = /^[ \t]*(`{3,})([^`]*)$/.exec(linha);
+      const depois = nl < 0 ? texto.length : nl + 1;
+      if (!bloco && m) {
+        bloco = { cerca: m[1].length, lingua: (m[2].trim().split(/\s+/)[0] || '') };
+        dentro = false;
+      } else if (bloco && m && !dentro && m[1].length >= bloco.cerca && !m[2].trim()) {
+        bloco = null;
+        ultima = depois;
+      } else if (bloco && m && /^(md|markdown)$/i.test(bloco.lingua)) {
+        dentro = !dentro && !!m[2].trim();
       }
-      pre.append(codigo.slice(fim));
+      if (nl < 0) break;
+      i = depois;
+    }
+    return ultima;
+  };
+  const montar = (el, texto, leve) => {
+    antes(el, texto);
+    const blocos = partir(texto).filter((p) => p.codigo !== undefined);
+    const arquivos = new Map();
+    el.querySelectorAll('pre').forEach((pre, i) => {
+      if (!blocos[i]) return;
+      const lingua = blocos[i].lingua || 'código';
+      const nome = blocos[i].nome;
+      const codigo = pre.textContent;
+      // colorir token por token trava a tela em arquivo grande ou enquanto a resposta ainda chega
+      if (!leve && codigo.length <= 16000) {
+        const com = /^(py|python|bash|sh|shell|yaml)$/i.test(lingua) ? '#.*' : '\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/|<!--[\\s\\S]*?-->';
+        const re = new RegExp('(' + com + ')|("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\')|\\b(const|let|var|function|return|if|else|for|while|in|def|class|import|from|new|async|await|public|static|void|True|False|None|true|false|null)\\b|\\b(\\d+(?:\\.\\d+)?)\\b', 'g');
+        let fim = 0;
+        pre.textContent = '';
+        for (const m of codigo.matchAll(re)) {
+          pre.append(codigo.slice(fim, m.index), elemento('span', m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : 'n', m[0]));
+          fim = m.index + m[0].length;
+        }
+        pre.append(codigo.slice(fim));
+      }
       const bloco = elemento('div', 'bloco'), topo = elemento('div', 'topo');
       const copia = pre.nextSibling;
+      if (!copia) return;
+      copia.textContent = 'Copiar';
       pre.before(bloco);
-      topo.append(elemento('span', '', lingua), copia);
+      bloco.dataset.lingua = lingua.toLowerCase();
+      const baixa = botao('Baixar', () => baixar(nomeCurto(nome) || nomePadrao(lingua), new Blob([comFim(codigo)], { type: 'application/octet-stream' })), 'baixar');
+      topo.append(elemento('span', '', nome || lingua), comIcone(baixa), copia);
       bloco.append(topo, pre);
+      if (nome) arquivos.set(nome, comFim(codigo));
     });
+    return arquivos;
   };
-  desenhar();
+  formatar = (el, texto) => {
+    const fluindo = window.nyraFluindo === true;
+    const corte = fluindo ? prefixoEstavel(texto) : 0;
+    if (fluindo && corte > 0 && el._nyraPrefixo === texto.slice(0, corte) && el._nyraCauda?.isConnected) {
+      montar(el._nyraCauda, texto.slice(corte), true);
+      return;
+    }
+    el.textContent = '';
+    el._nyraPrefixo = '';
+    el._nyraCauda = null;
+    if (fluindo && corte > 0) {
+      const cabeca = document.createElement('div'), cauda = document.createElement('div');
+      cabeca.style.display = cauda.style.display = 'contents';
+      el.append(cabeca, cauda);
+      montar(cabeca, texto.slice(0, corte), false);
+      montar(cauda, texto.slice(corte), true);
+      el._nyraPrefixo = texto.slice(0, corte);
+      el._nyraCauda = cauda;
+      return;
+    }
+    const arquivos = montar(el, texto, fluindo);
+    if (arquivos.size > 1) {
+      el.append(comIcone(botao('Baixar tudo (' + arquivos.size + ' arquivos .zip)', () => baixar('projeto-nyra.zip', criarZip(arquivos)), 'tudo')));
+    }
+  };
 })();
 </script>
 <!--/codigo-->
@@ -641,20 +911,6 @@ header::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:1p
   t.innerHTML = "<div><b>NYRA CODE AI</b><small>Beyond the code.</small></div>";
   t.prepend(l.content.firstElementChild.cloneNode(true));
   m.prepend(x, t);
-})();
-</script>
-<script>
-(() => {
-  const c = [...document.querySelectorAll("input[type=checkbox]")].find((c) => (c.closest("label") || c.parentElement).textContent.includes("Pensar mais"));
-  let box = c && c.parentElement;
-  while (box && !box.textContent.includes("mais profunda")) box = box.parentElement;
-  if (!box || box.contains(document.getElementById("campo"))) return;
-  const b = document.createElement("button"); b.type = "button"; b.className = "pensa";
-  b.innerHTML = "<i>🧠</i><span><b>Pensar mais</b><small>Faz uma análise mais profunda antes de responder.</small></span><u></u>";
-  const ver = () => b.classList.toggle("on", c.checked);
-  b.onclick = () => { c.click(); ver(); };
-  c.addEventListener("change", ver);
-  box.classList.add("pbox"); box.append(b); ver();
 })();
 </script>
 <!--/vp3-->
@@ -716,8 +972,9 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
   let f = 0, antes = 0;
   const desenho = (t) => {
     requestAnimationFrame(desenho);
-    const v = nyraV, r = devicePixelRatio || 1, l = c.clientWidth, a = c.clientHeight;
-    f += Math.min(t - antes, 50) * v.vel; antes = t;
+    if (document.hidden || !nyraV.linhas || t - antes < (document.documentElement.classList.contains('cine') ? 50 : 34)) return;
+    const v = nyraV, r = Math.min(devicePixelRatio || 1, 1.5), l = c.clientWidth, a = c.clientHeight;
+    f += Math.min(t - antes, 66) * v.vel; antes = t;
     const w = Math.round(l * r), h = Math.round(a * r);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, l, a);
@@ -725,7 +982,7 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
     for (let i = 0; i < 7 && l; i++) {
       const y = (((i + 0.5) * P / 7 + sobe * f * 0.035) % P + P) % P - 30, q = lado * f * (0.05 - i * 0.004);
       x.beginPath();
-      for (let p = -3; p <= l + 3; p += 3) x.lineTo(p, y + Math.sin((p - q) / 70 + i) * 22 + Math.sin((p - q * 0.5) / 33) * 5);
+      for (let p = -6; p <= l + 6; p += 6) x.lineTo(p, y + Math.sin((p - q) / 70 + i) * 22 + Math.sin((p - q * 0.5) / 33) * 5);
       for (const [g, forca] of [[9, "0d"], [4, "1c"], [1.2, "80"]]) { x.lineWidth = g; x.strokeStyle = (i % 3 ? v.c1 : v.c2) + forca; x.stroke(); }
     }
   };
@@ -941,7 +1198,7 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
   d.addEventListener("close", () => f.srcdoc = "");
   const abrir = (bloco) => {
     const todos = [...(bloco.closest(".texto") || bloco.parentElement).querySelectorAll(".bloco")];
-    const outro = (nomes) => todos.find((x) => nomes.includes(x.querySelector(".topo span")?.textContent.toLowerCase()))?.querySelector("pre").textContent;
+    const outro = (nomes) => todos.find((x) => nomes.includes(x.dataset.lingua))?.querySelector("pre").textContent;
     const css = outro(["css"]), js = outro(["js", "javascript"]);
     pagina = bloco.querySelector("pre").textContent;
     if (css && !pagina.includes("<style")) pagina += "<style>" + css + "</style>";
@@ -951,7 +1208,7 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
   const botoes = () => chat.querySelectorAll(".bloco").forEach((bloco) => {
     const topo = bloco.querySelector(".topo"), pre = bloco.querySelector("pre");
     if (!topo || !pre || topo.querySelector(".rodar")) return;
-    if (topo.firstElementChild.textContent.toLowerCase() !== "html" && !/^<(!doctype|html)/i.test(pre.textContent.trim())) return;
+    if (bloco.dataset.lingua !== "html" && !/^<(!doctype|html)/i.test(pre.textContent.trim())) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "rodar";
     b.innerHTML = "<svg class=ic viewBox=0,0,24,24><path d=M8,5l11,7l-11,7Z></path></svg>Rodar";
     b.onclick = () => abrir(bloco);
@@ -1020,8 +1277,7 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
     pop.addEventListener("change", ver); pop.append(b); ver();
     if (!vistos.has(pop)) { vistos.add(pop); new ResizeObserver(alinhar).observe(pop); }
   });
-  new MutationObserver(montar).observe(document.body, { childList: true, subtree: true });
-  new ResizeObserver(alinhar).observe(caixa);
+    new ResizeObserver(alinhar).observe(caixa);
   addEventListener("resize", alinhar);
   document.addEventListener("click", () => requestAnimationFrame(alinhar));
   montar();
@@ -1182,7 +1438,7 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
     if (url !== "/chat") return antigo(url, op);
     const msgs = JSON.parse(op.body).mensagens, nova = msgs[msgs.length - 1].content, m = nyraMem.ler();
     if (nova.length <= 220 && gatilhos.some((g) => nova.toLowerCase().includes(g)) && !m.includes(nova)) { m.push(nova); nyraMem.salvar(m); }
-    const antes = ler("nyra-conversas").map((c) => (c.mensagens[0] || {}).content || "").filter((t) => t && t !== msgs[0].content).slice(0, 5).map((t) => t.slice(0, 80));
+    const antes = ler("nyra-conversas").map((c) => (c.mensagens[0] && titulo(c)) || "").filter((t) => t && t !== titulo(atual)).slice(0, 5).map((t) => t.slice(0, 80));
     const marca = document.getElementById("think") || document.querySelector(".nyra-pop input[type=checkbox]");
     const info = { pensar: Boolean(marca && marca.checked), memoria: m.join(" | ").slice(-1000), antes: antes.join(" | ") };
     return antigo(url, { ...op, headers: { ...op.headers, "x-nyra": encodeURIComponent(JSON.stringify(info)) } });
@@ -1234,5 +1490,500 @@ try { Object.assign(nyraV, JSON.parse(localStorage.getItem("nyra-visual"))); } c
 })();
 </script>
 <!--/memui-->
+<!--extras-->
+<style>
+#chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+#caixa #chips button{display:flex;align-items:center;gap:6px;flex:none;width:auto;height:34px;min-width:0;margin:0;padding:0 12px;border-radius:99px;border:1px solid #a855f755;background:#ffffff08;color:#c4b5fd;font-size:13px}
+#caixa #chips button.on{border-color:#22d3ee;background:linear-gradient(120deg,#a855f747,#22d3ee24);color:#f3e8ff;box-shadow:0 0 14px #22d3ee40}
+#chips .ic{width:16px;height:16px}
+.ouvir{display:flex;align-items:center;gap:10px;width:max-content;margin:8px 0 4px;padding:5px 18px 5px 5px;border-radius:99px;border:1px solid #a855f777;background:linear-gradient(120deg,#a855f738,#22d3ee1f);color:#f3e8ff;font-size:13px;font-weight:600;box-shadow:0 0 16px #a855f740}
+.ouvir i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:linear-gradient(140deg,#e879f9,#a855f7 45%,#5b21b6);box-shadow:inset 0 2px 5px #ffffff55}
+.ouvir .ic{width:18px;height:18px;stroke:white}
+.ouvir em{display:none;align-items:center;gap:3px;height:16px}
+.ouvir em u{width:3px;height:100%;border-radius:3px;background:white;animation:onda .8s ease-in-out infinite}
+.ouvir em u:nth-child(2){animation-delay:.2s}.ouvir em u:nth-child(3){animation-delay:.4s}
+.ouvir.on{border-color:#22d3ee;box-shadow:0 0 22px #22d3ee66}
+.ouvir.on .ic{display:none}.ouvir.on em{display:flex}
+@keyframes onda{50%{height:30%}}
+</style>
+<script>
+(() => {
+  const $id = (i) => document.getElementById(i);
+  const caixa = $id("caixa"), campo = $id("campo"), enviarBtn = $id("enviar");
+  const op = { modelo: "", max: 0, historico: 10, pesquisar: false, rapido: false };
+  try { Object.assign(op, JSON.parse(localStorage.getItem("nyra-extra"))); } catch {}
+  const guardar = () => { try { localStorage.setItem("nyra-extra", JSON.stringify(op)); } catch {} };
+  const think = () => $id("think") || document.querySelector(".nyra-pop input[type=checkbox]");
+
+  // ---------- botões ----------
+  const chips = document.createElement("div"); chips.id = "chips";
+  const chip = (texto, caminho, acao) => {
+    const b = document.createElement("button"); b.type = "button";
+    b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="' + caminho + '"/></svg><span></span>';
+    b.lastChild.textContent = texto; b.onclick = acao; chips.append(b); return b;
+  };
+  const marcarThink = (v) => { const c = think(); if (c && c.checked !== v) { c.checked = v; c.dispatchEvent(new Event("change", { bubbles: true })); } };
+  const bBusca = chip("Pesquisar", "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l4 4", () => { op.pesquisar = !op.pesquisar; ver(); });
+  const bRapido = chip("Rápido", "M13 3 5 14h6l-1 7 9-12h-6Z", () => { op.rapido = !op.rapido; if (op.rapido) marcarThink(false); ver(); });
+  const bFundo = chip("Aprofundado", "M12 3 3 8l9 5 9-5ZM3 13l9 5 9-5M3 17l9 5 9-5", () => { const v = !think()?.checked; if (v) op.rapido = false; marcarThink(v); ver(); });
+  const bFalar = chip("Falar", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4", () => falar());
+  const ver = () => {
+    bBusca.classList.toggle("on", op.pesquisar);
+    bRapido.classList.toggle("on", op.rapido);
+    bFundo.classList.toggle("on", !!think()?.checked);
+    guardar();
+  };
+  caixa.querySelector(".linha").before(chips);
+  document.addEventListener("change", (e) => { if (e.target === think()) { if (e.target.checked) op.rapido = false; ver(); } });
+
+  // ---------- configurações ----------
+  const config = $id("config"), antesDe = $id("apagarTudo");
+  const campoConfig = (titulo, opcoes, chave) => {
+    const l = document.createElement("label"), s = document.createElement("select");
+    for (const [v, t] of opcoes) s.add(new Option(t, v));
+    s.value = op[chave];
+    s.onchange = () => { op[chave] = typeof op[chave] === "number" ? Number(s.value) : s.value; guardar(); };
+    l.append(titulo, s); config.insertBefore(l, antesDe); return s;
+  };
+  const sModelo = campoConfig("Modelo", [["", "Padrão do servidor"]], "modelo");
+  campoConfig("Limite de tokens da resposta", [[0, "Automático"], [1000, "1000"], [2000, "2000"], [3500, "3500"], [5000, "5000"], [6000, "6000"]], "max");
+  campoConfig("Histórico enviado para a Nyra", [[2, "2 mensagens"], [6, "6 mensagens"], [10, "10 mensagens"], [20, "20 mensagens"], [30, "30 mensagens"]], "historico");
+  const temp = $id("criatividade")?.closest("label");
+  if (temp) temp.firstChild.textContent = "Temperatura: ";
+  fetch("/modelos").then((r) => r.json()).then((lista) => {
+    for (const m of lista) sModelo.add(new Option(m, m));
+    sModelo.value = op.modelo;
+    if (sModelo.selectedIndex < 0) { op.modelo = ""; sModelo.value = ""; guardar(); }
+  }).catch(() => {});
+
+  const antigo = window.fetch;
+  window.fetch = (url, o) => {
+    if (url !== "/chat") return antigo(url, o);
+    const c = JSON.parse(o.body);
+    Object.assign(c, { modelo: op.modelo, maxTokens: op.max, historico: op.historico, rapido: op.rapido, pesquisar: op.pesquisar });
+    return antigo(url, { ...o, body: JSON.stringify(c) });
+  };
+
+  // ---------- voz ----------
+  const Reconhecer = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const sintese = window.speechSynthesis;
+  let ouvindo = null, porVoz = false, cancelou = false;
+  let tocando = null, vez = 0, frases = [];
+  const pintarSom = () => document.querySelectorAll(".ouvir").forEach((b) => {
+    const on = b.mensagem === tocando;
+    b.classList.toggle("on", on);
+    b.querySelector("span").textContent = on ? "Parar áudio" : "Ouvir resposta";
+  });
+  const calar = () => { vez++; tocando = null; sintese?.cancel(); pintarSom(); };
+  function falar() {
+    if (ouvindo) return ouvindo.stop();
+    if (!Reconhecer) return alert("Esse navegador não tem reconhecimento de voz. Tente pelo Chrome.");
+    if (enviarBtn.textContent === "Parar") return alert("Espere a Nyra terminar de responder.");
+    calar();
+    const r = new Reconhecer(); r.lang = "pt-BR"; r.interimResults = true;
+    const antes = campo.value.trim();
+    let ouvido = "", falhou = false;
+    r.onresult = (e) => {
+      ouvido = [...e.results].map((x) => x[0].transcript).join("");
+      campo.value = (antes + " " + ouvido).trim(); campo.dispatchEvent(new Event("input"));
+    };
+    r.onerror = (e) => {
+      falhou = true;
+      const avisos = { "not-allowed": "Libere o microfone para o site.", "no-speech": "Não ouvi nada.", network: "O reconhecimento de voz precisa de internet." };
+      if (e.error !== "aborted") alert(avisos[e.error] || "Erro na voz: " + e.error);
+    };
+    r.onend = () => {
+      ouvindo = null; bFalar.classList.remove("on"); bFalar.lastChild.textContent = "Falar";
+      if (!falhou && ouvido.trim() && enviarBtn.textContent !== "Parar") { porVoz = true; caixa.requestSubmit(); }
+    };
+    ouvindo = r; bFalar.classList.add("on"); bFalar.lastChild.textContent = "Ouvindo...";
+    r.start();
+  }
+  function ler(m) {
+    if (!sintese) return alert("Esse navegador não consegue falar. Tente pelo Chrome.");
+    const limpo = m.content.split("\n---\nRevisões")[0]
+      .replace(/```[\s\S]*?(```|$)/g, " O código está na tela. ")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/[*#`_>|<【】]/g, "");
+    calar();
+    const voz = sintese.getVoices().find((v) => v.lang.replace("_", "-") === "pt-BR");
+    // frases curtas: textos longos costumam ser cortados no celular
+    const partes = (limpo.match(/[^.!?\n]{1,180}[.!?]*/g) || []).map((p) => p.trim()).filter(Boolean);
+    if (!partes.length) return;
+    const minha = vez;
+    tocando = m; pintarSom();
+    const acabou = () => { if (minha === vez) { tocando = null; pintarSom(); } };
+    frases = partes.map((p) => { const u = new SpeechSynthesisUtterance(p); u.lang = "pt-BR"; if (voz) u.voice = voz; u.onerror = acabou; return u; });
+    frases.at(-1).onend = acabou;
+    frases.forEach((u) => sintese.speak(u));
+  }
+  // botão no fim de cada resposta da Nyra
+  const acoesAntes = acoes;
+  acoes = (caixaMsg, m) => {
+    acoesAntes(caixaMsg, m);
+    const b = document.createElement("button"); b.type = "button"; b.className = "ouvir"; b.mensagem = m;
+    b.innerHTML = '<i><svg class="ic" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9ZM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></svg><em><u></u><u></u><u></u></em></i><span></span>';
+    b.onclick = () => { const eEssa = tocando === m; calar(); if (!eEssa) ler(m); };
+    caixaMsg.append(b); pintarSom();
+  };
+  enviarBtn.addEventListener("click", () => { if (enviarBtn.textContent === "Parar") cancelou = true; });
+  let conversa = null;
+  new MutationObserver(() => {
+    if (enviarBtn.textContent === "Parar") { conversa = atual; cancelou = false; calar(); return; }
+    const m = conversa?.mensagens.at(-1);
+    if (!cancelou && conversa === atual && m?.role === "assistant" && porVoz) ler(m);
+    porVoz = false; conversa = null;
+  }).observe(enviarBtn, { childList: true });
+
+  addEventListener("pagehide", calar);
+  $id("novo").addEventListener("click", calar);
+  $id("lista").addEventListener("click", calar);
+  ver();
+  desenhar();
+  if (window.nyraAplicar) nyraAplicar();
+})();
+</script>
+<!--/extras-->
+<!--anexar-->
+<style>
+#anexos{display:flex;flex-wrap:wrap;gap:8px}
+#anexos:not(:empty){margin:0 0 10px}
+#caixa #anexos button{display:flex;align-items:center;gap:8px;width:auto;max-width:100%;height:34px;min-width:0;margin:0;padding:0 10px 0 12px;border-radius:12px;border:1px solid #22d3ee;background:linear-gradient(120deg,#a855f747,#22d3ee24);color:#f3e8ff;font-size:13px}
+#anexos span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#anexos .ic{width:14px;height:14px}
+.anexo{display:block;margin-top:8px;padding-top:6px;border-top:1px solid #ffffff2b;color:#67e8f9;font-size:.8em;overflow-wrap:anywhere}
+</style>
+<script>
+(() => {
+  const caixa = document.getElementById('caixa'), chips = document.getElementById('chips');
+  const lista = document.createElement('div'); lista.id = 'anexos';
+  chips.before(lista);
+  const arquivo = document.createElement('input'); arquivo.type = 'file'; arquivo.multiple = true; arquivo.hidden = true;
+  document.body.append(arquivo);
+  const icone = (d) => '<svg class="ic" viewBox="0 0 24 24"><path d="' + d + '"/></svg>';
+  const chip = document.createElement('button'); chip.type = 'button';
+  chip.innerHTML = icone('M20 11.500 12.500 19a5 5 0 0 1-7-7l8-8a3.500 3.500 0 0 1 5 5l-8 8a2 2 0 0 1-3-3L15 6.500') + '<span>Anexar</span>';
+  chip.onclick = () => arquivo.click();
+  chips.append(chip);
+
+  verAnexos = () => {
+    lista.replaceChildren(...anexos.map((a, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.title = 'Remover';
+      b.innerHTML = '<span></span>' + icone('M6 6l12 12M18 6 6 18');
+      b.firstChild.textContent = a.nome;
+      b.onclick = (e) => { e.stopPropagation(); anexos.splice(i, 1); verAnexos(); };
+      return b;
+    }));
+  };
+
+  const linguas = { js: 'js', mjs: 'js', cjs: 'js', py: 'python', html: 'html', htm: 'html', css: 'css', json: 'json', ts: 'ts', java: 'java', rs: 'rust', c: 'c', h: 'c', cpp: 'cpp', kt: 'kotlin', sh: 'bash' };
+  // chaves de API não devem ir para a IA
+  const secreto = /^(\.env(\..*)?|(omni-)?chave\.txt|tavily\.txt)$|\.(env|pem|key)$/i;
+  const chaves = /\b(gsk_|sk-|tvly-|ghp_|github_pat_|AIza)(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{16,}/g;
+
+  arquivo.onchange = async () => {
+    const escolhidos = [...arquivo.files];
+    arquivo.value = '';
+    const maximo = window.maxAnexo || 10000;
+    const avisos = [];
+    for (const f of escolhidos) {
+      if (secreto.test(f.name)) { avisos.push(f.name + ': parece guardar chaves, não anexei.'); continue; }
+      if (f.type.startsWith('image/')) { avisos.push(f.name + ': para foto use o botão de imagem.'); continue; }
+      if (f.size > maximo * 4) { avisos.push(f.name + ': grande demais.'); continue; }
+      let texto = await f.text();
+      if (/[\u0000\ufffd]/.test(texto)) { avisos.push(f.name + ': não é um arquivo de texto.'); continue; }
+      let tiradas = 0;
+      texto = texto.replace(/\r\n/g, '\n').replace(chaves, () => { tiradas++; return '[CHAVE REMOVIDA]'; });
+      const total = anexos.reduce((n, a) => n + a.texto.length, texto.length);
+      if (total > maximo) { avisos.push(f.name + ': passa do limite de ' + maximo + ' letras por mensagem.'); continue; }
+      if (!texto.trim()) { avisos.push(f.name + ': está vazio.'); continue; }
+      const ponto = f.name.lastIndexOf('.');
+      anexos.push({ nome: f.name, texto, lingua: linguas[f.name.slice(ponto + 1).toLowerCase()] || '', linhas: texto.replace(/\n+$/, '').split('\n').length });
+      if (tiradas) avisos.push(f.name + ': escondi ' + tiradas + ' chave(s) de API antes de anexar.');
+    }
+    verAnexos();
+    if (avisos.length) alert(avisos.join('\n'));
+  };
+})();
+</script>
+<!--/anexar-->
+<!--cinema-->
+<style>
+@property --cine-ang{syntax:"<angle>";inherits:false;initial-value:0deg}
+#cine-aurora,#cine-ceu,#cine-veu{display:none;position:fixed;pointer-events:none}
+.cine #cine-aurora,.cine #cine-ceu,.cine #cine-veu{display:block}
+
+/* fundo em camadas: aurora, estrelas, piso de neon e vinheta */
+#cine-aurora{inset:0;z-index:-3;overflow:hidden}
+#cine-aurora i{position:absolute;width:130vmax;height:130vmax;border-radius:50%}
+#cine-aurora i:nth-child(1){left:-75vmax;top:-70vmax;background:radial-gradient(closest-side,#7c3aed66,#7c3aed22 55%,#0000);animation:cineA 19s ease-in-out infinite alternate}
+#cine-aurora i:nth-child(2){right:-85vmax;top:-30vmax;background:radial-gradient(closest-side,#0891b244,#0891b214 55%,#0000);animation:cineB 23s ease-in-out infinite alternate}
+#cine-aurora i:nth-child(3){left:-40vmax;bottom:-100vmax;background:radial-gradient(closest-side,#c026d344,#c026d314 55%,#0000);animation:cineC 27s ease-in-out infinite alternate}
+@keyframes cineA{to{transform:translate(32vmax,22vmax) scale(1.2)}}
+@keyframes cineB{to{transform:translate(-30vmax,26vmax) scale(.85)}}
+@keyframes cineC{to{transform:translate(26vmax,-24vmax) scale(1.25)}}
+#cine-ceu{inset:0;width:100%;height:100%;z-index:-2}
+#cine-veu{inset:0;z-index:-2;background:radial-gradient(ellipse at 50% 45%,#0000 45%,#000000b3)}
+.cine #linhas2{opacity:.45}
+
+/* tela inicial */
+.cine .vazio{margin-top:7dvh;animation:none}
+.cine-orbe{position:relative;display:grid;place-items:center;width:148px;height:148px;margin:0 auto 10px}
+.cine-orbe i{position:absolute;inset:14px;border-radius:50%;border:1px solid #0000;border-top-color:#22d3ee;border-right-color:#22d3ee55;animation:cineGira 3.2s linear infinite}
+.cine-orbe i:nth-of-type(2){inset:2px;border-top-color:#a855f7;border-right-color:#a855f755;animation-duration:5s;animation-direction:reverse}
+.cine-orbe i:nth-of-type(3){inset:-14px;border:0;background:radial-gradient(closest-side,#a855f777,#a855f733 55%,#a855f700);animation:cineRespira 3.4s ease-in-out infinite}
+.cine-orbe i:nth-of-type(1)::after,.cine-orbe i:nth-of-type(2)::after{content:"";position:absolute;left:50%;top:-3px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 12px 3px #22d3ee}
+.cine-orbe svg{position:relative;z-index:1}
+@keyframes cineGira{to{transform:rotate(360deg)}}
+@keyframes cineRespira{0%,100%{transform:translateZ(-40px)}50%{opacity:.35;transform:translateZ(-40px) scale(1.2)}}
+.cine .vazio .cine-orbe{animation:cineFoco .9s cubic-bezier(.2,.9,.2,1) backwards}
+.cine .vazio h1{animation:cineTitulo 1s .15s cubic-bezier(.2,.9,.2,1) backwards,brilho 3.5s linear infinite,cineGlitch 6s 3s steps(1) infinite}
+.cine .vazio p{animation:cineFoco .8s .4s backwards}
+@keyframes cineFoco{from{opacity:0;transform:scale(.7);filter:blur(14px)}}
+@keyframes cineTitulo{from{opacity:0;letter-spacing:18px;filter:blur(10px)}}
+@keyframes cineGlitch{0%,100%{filter:none;transform:none}92%{filter:drop-shadow(3px 0 #22d3ee) drop-shadow(-3px 0 #e879f9);transform:translateX(2px) skewX(-6deg)}94%{filter:drop-shadow(-4px 0 #22d3ee);transform:translateX(-3px)}96%{filter:none;transform:none}}
+#cine-ideias{display:none}
+.cine #cine-ideias{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px;margin:26px auto 0;text-align:left}
+#cine-ideias button{position:relative;overflow:hidden;padding:13px;border-radius:18px;border:1px solid #a855f755;background:linear-gradient(145deg,#2a1450b3,#0b0618b3);color:#f3e8ff;text-align:left;animation:cineSobe .7s cubic-bezier(.2,.9,.2,1) backwards}
+#cine-ideias button:nth-child(1){animation-delay:.45s}#cine-ideias button:nth-child(2){animation-delay:.55s}#cine-ideias button:nth-child(3){animation-delay:.65s}#cine-ideias button:nth-child(4){animation-delay:.75s}
+#cine-ideias b{display:block;font-size:13px}
+#cine-ideias small{display:block;margin-top:3px;font-size:11px;color:#a99bc7}
+#cine-ideias button::after,.cine #menu #abrirConfig::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,#0000 35%,#ffffff26 50%,#0000 65%);translate:-110% 0;animation:cineBrilho 5s ease-in-out infinite}
+#cine-ideias button:nth-child(2)::after{animation-delay:.3s}#cine-ideias button:nth-child(3)::after{animation-delay:.6s}#cine-ideias button:nth-child(4)::after{animation-delay:.9s}
+.cine #menu #abrirConfig{position:relative;overflow:hidden}
+@keyframes cineBrilho{0%,70%{translate:-110% 0}100%{translate:110% 0}}
+@keyframes cineSobe{from{opacity:0;transform:translateY(34px) scale(.9)}}
+
+/* mensagens, código e tabelas */
+html.cine #chat>div.user:not(.vazio):last-child{animation:cineDaDireita .55s cubic-bezier(.2,.9,.2,1)}
+html.cine #chat>div.assistant:not(.vazio):last-child{animation:cineRevela .6s cubic-bezier(.2,.9,.2,1)}
+@keyframes cineDaDireita{from{opacity:0;transform:perspective(800px) translate3d(70px,0,-220px) rotateY(-45deg);filter:blur(6px)}}
+@keyframes cineRevela{from{opacity:0;transform:perspective(900px) translate3d(0,40px,-200px) rotateX(35deg);filter:blur(6px)}}
+.cine .bloco{position:relative}
+.cine .bloco::before{content:"";position:absolute;z-index:1;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#0000,#22d3ee,#e879f9,#0000);animation:cineLaser 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes cineLaser{0%{translate:-100% 0}55%,100%{translate:100% 0}}
+.cine .assistant .quem svg{filter:drop-shadow(0 0 6px #a855f7)}
+.cine .tabela{box-shadow:0 0 20px #7c3aed26}
+
+/* caixa de digitar: anel de energia enquanto a Nyra trabalha */
+.cine #caixa::before{content:"";position:absolute;inset:-2px;border-radius:inherit;padding:2px;background:conic-gradient(from var(--cine-ang),#0000 0 50%,#22d3ee,#a855f7,#e879f9,#0000 92%);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:0;pointer-events:none;transition:opacity .4s}
+.cine #caixa:focus-within::before{opacity:.55;animation:cineAnel 5s linear infinite}
+.cine body:has(#processando[style*="block"]) #caixa::before{content:"";opacity:1;animation:cineAnel 1.4s linear infinite}
+@keyframes cineAnel{to{--cine-ang:360deg}}
+.cine #processando{color:#e9d5ff;font-weight:600;font-size:.9em;text-shadow:0 0 10px #a855f7}
+.cine #processando::after{content:"";display:inline-block;width:26px;height:6px;margin-left:9px;background:radial-gradient(circle,#22d3ee 2.5px,#0000 3px) 0 0/9px 6px;animation:cinePontos .7s steps(4) infinite}
+@keyframes cinePontos{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 -34% 0 0)}}
+
+/* janelas */
+.cine #config[open],.cine #visual[open],.cine #memoria[open]{animation:cineJanela .45s cubic-bezier(.2,.9,.2,1.15)}
+@keyframes cineJanela{from{opacity:0;transform:perspective(700px) rotateX(18deg) translateY(40px) scale(.9);filter:blur(8px)}}
+
+/* abertura */
+.cine #abre::before{content:"";position:absolute;left:0;right:0;top:calc(50% - 82px);height:2px;background:linear-gradient(90deg,#0000,#22d3ee,#fff,#a855f7,#0000);box-shadow:0 0 30px 6px #a855f799;animation:cineClarao 1.5s 1.35s ease-out both;pointer-events:none}
+.cine #abre::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 3px,#a855f712 3px 4px),linear-gradient(#000 0,#0000 11%,#0000 89%,#000);pointer-events:none}
+@keyframes cineClarao{0%{opacity:0;transform:scaleX(0)}30%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1.4) scaleY(.4)}}
+
+html:not(.cine) .cine-orbe i,html:not(.cine) .cine-copia{display:none}
+
+/* ===== 3D ===== */
+/* logo com espessura, girando, com os anéis em órbita */
+.cine .cine-orbe{perspective:600px}
+.cine-inclina{position:relative;width:100%;height:100%;display:grid;place-items:center;transform-style:preserve-3d}
+.cine .cine-inclina{transform:rotateX(var(--cine-rx,0deg)) rotateY(var(--cine-ry,0deg))}
+.cine-solido{position:relative;display:grid;place-items:center;width:76px;height:76px;transform-style:preserve-3d}
+.cine-solido svg{grid-area:1/1}
+.cine .vazio .cine-solido svg{animation:none}
+.cine .cine-solido{animation:cineVira 7s ease-in-out infinite}
+/* filtro em camada 3D desenha um quadrado em volta: a sombra das cópias é feita com transparência */
+.cine .vazio .cine-solido svg{filter:none}
+.cine .cine-copia *{opacity:.4}
+@keyframes cineVira{0%,100%{transform:rotateY(-38deg) rotateX(8deg)}50%{transform:rotateY(38deg) rotateX(-6deg)}}
+.cine .cine-orbe i:nth-of-type(1){inset:6px;animation:cineOrbitaA 3.2s linear infinite}
+.cine .cine-orbe i:nth-of-type(2){inset:-6px;animation:cineOrbitaB 5s linear infinite reverse}
+@keyframes cineOrbitaA{from{transform:rotateX(72deg) rotateY(-14deg) rotate(0)}to{transform:rotateX(72deg) rotateY(-14deg) rotate(360deg)}}
+@keyframes cineOrbitaB{from{transform:rotateX(66deg) rotateY(32deg) rotate(0)}to{transform:rotateX(66deg) rotateY(32deg) rotate(360deg)}}
+
+/* cartões e botões com volume, que afundam no toque */
+.cine #cine-ideias{perspective:700px}
+.cine #cine-ideias button{transform:rotateX(var(--cine-rx,0deg)) rotateY(var(--cine-ry,0deg));box-shadow:0 1px 0 #ffffff26 inset,0 6px 0 #2a1250,0 16px 24px #000b}
+.cine #cine-ideias button:active{transform:translateY(5px) scale(.98);box-shadow:0 1px 0 #ffffff26 inset,0 1px 0 #2a1250,0 6px 12px #000b}
+.cine #menu #abrirConfig,.cine #menu #abrirVisual,.cine #menu #abrirMemoria{box-shadow:0 1px 0 #ffffff26 inset,0 5px 0 #2a1250,0 12px 20px #000a;margin-bottom:5px}
+.cine #caixa #chips button,.cine #caixa #ling,.cine .acoes button,.cine .ouvir{box-shadow:0 1px 0 #ffffff1f inset,0 3px 0 #2a1250,0 7px 12px #0008}
+.cine #chips{padding-bottom:12px}
+
+/* painéis flutuando */
+.cine #caixa{box-shadow:0 1px 0 #ffffff30 inset,0 -1px 22px #7c3aed33,0 7px 0 #1b0b33,0 22px 34px #000d;border-top-color:#c084fc66}
+.cine #caixa:focus-within{box-shadow:0 1px 0 #ffffff30 inset,0 0 26px #a855f766,0 7px 0 #2a1250,0 22px 34px #000d!important}
+.cine .user .texto{box-shadow:0 1px 0 #ffffff33 inset,0 5px 0 #2a1250,0 14px 24px #000b;margin-bottom:6px}
+.cine .bloco,.cine .tabela{box-shadow:0 1px 0 #ffffff1f inset,0 6px 0 #1b0b33,0 18px 30px #000c;margin-bottom:12px}
+.cine header{box-shadow:0 10px 24px #0009}
+html.cine #chat>div.user:not(.vazio):last-child{animation:cineDaDireita .65s cubic-bezier(.2,.9,.2,1)}
+html.cine #chat>div.assistant:not(.vazio):last-child{animation:cineRevela .75s cubic-bezier(.2,.9,.2,1)}
+.cine #menu[open]{transform-origin:left center;animation:cinePorta .55s cubic-bezier(.2,.9,.2,1)}
+@keyframes cinePorta{from{opacity:0;transform:perspective(900px) rotateY(-75deg)}}
+.sem-anim #cine-ceu,.sem-anim #cine-aurora{display:none!important}
+</style>
+<div id="cine-aurora"><i></i><i></i><i></i></div>
+<canvas id="cine-ceu"></canvas>
+<div id="cine-veu"></div>
+<script>
+(() => {
+  const raiz = document.documentElement, chat = document.getElementById("chat");
+  const ceu = document.getElementById("cine-ceu"), x = ceu.getContext("2d");
+  let ligado = true;
+  try { ligado = localStorage.getItem("nyra-cinema") !== "0"; } catch {}
+  // quem pediu menos movimento no aparelho começa sem os efeitos
+  try { if (localStorage.getItem("nyra-cinema") === null && matchMedia("(prefers-reduced-motion: reduce)").matches) ligado = false; } catch {}
+  raiz.classList.toggle("cine", ligado);
+
+  // chave para ligar e desligar, dentro de Aparência
+  const visual = document.getElementById("visual");
+  if (visual) {
+    const rotulo = document.createElement("label"), chave = document.createElement("input");
+    rotulo.className = "liga"; chave.type = "checkbox"; chave.id = "cine-chave"; chave.checked = ligado;
+    rotulo.append("Efeitos de cinema", chave);
+    visual.querySelector("label").before(rotulo);
+    chave.onchange = () => {
+      ligado = chave.checked; raiz.classList.toggle("cine", ligado);
+      try { localStorage.setItem("nyra-cinema", ligado ? "1" : "0"); } catch {}
+    };
+  }
+
+  // tela inicial: anéis no logo e sugestões que preenchem a caixa
+  const IDEIAS = [
+    ["Criar um site", "Página bonita e completa", "Crie um site de uma página, bonito e que funcione no celular, sobre "],
+    ["Achar um bug", "Cole o código e o erro", "Esse código está com erro. Ache a causa e corrija:\n\n"],
+    ["Explicar código", "Passo a passo", "Explique passo a passo o que este código faz:\n\n"],
+    ["Fazer um jogo", "Roda no próprio chat", "Crie um jogo simples em um único arquivo HTML: "]
+  ];
+  const enfeitar = () => {
+    const vazio = chat.querySelector(".vazio");
+    if (!vazio || vazio.querySelector(".cine-orbe")) return;
+    const logoSvg = vazio.querySelector("svg"), orbe = document.createElement("div"), ideias = document.createElement("div");
+    orbe.className = "cine-orbe"; orbe.innerHTML = "<i></i><i></i><i></i>";
+    logoSvg.before(orbe);
+    const inclina = document.createElement("div"), solido = document.createElement("div");
+    inclina.className = "cine-inclina"; solido.className = "cine-solido";
+    for (let n = 7; n >= 1; n--) {
+      const copia = logoSvg.cloneNode(true);
+      copia.classList.add("cine-copia"); copia.style.transform = "translateZ(" + -n * 2 + "px)";
+      solido.append(copia);
+    }
+    solido.append(logoSvg); inclina.append(...orbe.children, solido); orbe.append(inclina);
+    ideias.id = "cine-ideias";
+    for (const [titulo, sub, texto] of IDEIAS) {
+      const b = document.createElement("button"), t = document.createElement("b"), s = document.createElement("small");
+      b.type = "button"; t.textContent = titulo; s.textContent = sub; b.append(t, s);
+      b.onclick = () => {
+        const campo = document.getElementById("campo");
+        campo.value = texto; campo.dispatchEvent(new Event("input")); campo.focus();
+      };
+      ideias.append(b);
+    }
+    vazio.append(ideias);
+  };
+  new MutationObserver(enfeitar).observe(chat, { childList: true });
+  enfeitar();
+
+  // céu de estrelas: calmo parado, vira "salto no hiperespaço" enquanto a Nyra responde
+  const estrelas = Array.from({ length: 110 }, () => ({ a: Math.random() * 6.283, d: Math.random(), z: 0.3 + Math.random() * 0.7 }));
+  const processando = document.getElementById("processando");
+  let antes = 0, forca = 0, impulso = 0;
+  document.getElementById("caixa").addEventListener("submit", () => { impulso = 1; });
+  // câmera: segue a inclinação do celular (ou o dedo) e volta devagar para o meio
+  const alvo = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
+  let base = null, mostrado = "";
+  const limitar = (n) => Math.max(-1, Math.min(1, n));
+  addEventListener("deviceorientation", (e) => {
+    if (e.gamma === null || e.beta === null) return;
+    base ||= { x: e.gamma, y: e.beta };
+    base.x += (e.gamma - base.x) * 0.01; base.y += (e.beta - base.y) * 0.01;
+    alvo.x = limitar((e.gamma - base.x) / 22); alvo.y = limitar((e.beta - base.y) / 22);
+  });
+  addEventListener("pointermove", (e) => {
+    alvo.x = limitar(e.clientX / innerWidth * 2 - 1); alvo.y = limitar(e.clientY / innerHeight * 2 - 1);
+  }, { passive: true });
+
+  // Piso em perspectiva de verdade. As linhas somem aos poucos perto do horizonte:
+  // linha fina e apertada lá no fundo é o que fazia piscar.
+  const caixa = document.getElementById("caixa");
+  let piso = 0, andou = 0, topoCaixa = 0;
+  const medirCaixa = () => { topoCaixa = caixa.getBoundingClientRect().top; };
+  addEventListener("resize", medirCaixa, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(medirCaixa).observe(document.body);
+  medirCaixa();
+  const desenharPiso = (l, a, v) => {
+    const horizonte = Math.max(a * 0.5, topoCaixa - 175);
+    const fundo = a - horizonte, fx = l / 2 - camera.x * 40;
+    const clarear = x.createLinearGradient(0, horizonte, 0, a);
+    clarear.addColorStop(0, "transparent"); clarear.addColorStop(0.16, v.c1 + "30"); clarear.addColorStop(0.5, v.c1); clarear.addColorStop(1, v.c1);
+    x.strokeStyle = clarear;
+    // brilho largo e fraco por baixo, traço firme por cima
+    for (const [grossura, forte] of [[6, 0.12], [1.6, 0.75]]) {
+      x.lineWidth = grossura; x.globalAlpha = forte * piso;
+      x.beginPath();
+      for (let i = -9; i <= 9; i++) { x.moveTo(fx + i * 3, horizonte); x.lineTo(fx + i * l * 0.23 - camera.x * 70, a); }
+      x.stroke();
+    }
+    x.strokeStyle = v.c2;
+    for (let i = 0; i < 12; i++) {
+      const z = 1 + i - andou, y = horizonte + fundo * 1.25 / z;
+      if (y > a + 4) continue;
+      const perto = Math.min(1, (y - horizonte) / fundo);
+      for (const [grossura, forte] of [[7, 0.14], [1 + perto * 1.4, 0.85]]) {
+        x.lineWidth = grossura; x.globalAlpha = forte * piso * Math.min(1, perto * 2.6);
+        x.beginPath(); x.moveTo(0, y); x.lineTo(l, y); x.stroke();
+      }
+    }
+    // sol de neon no horizonte
+    const sol = x.createRadialGradient(fx, horizonte, 0, fx, horizonte, l * 0.6);
+    sol.addColorStop(0, v.c1 + "55"); sol.addColorStop(1, "transparent");
+    x.globalAlpha = piso; x.fillStyle = sol;
+    x.save(); x.translate(fx, horizonte); x.scale(1, 0.18); x.translate(-fx, -horizonte);
+    x.fillRect(fx - l, horizonte - l, l * 2, l * 2); x.restore();
+    x.globalAlpha = 1;
+  };
+
+  const desenho = (t) => {
+    requestAnimationFrame(desenho);
+    const v = window.nyraV || { anim: true, ritmo: 1, c1: "#a855f7", c2: "#22d3ee" };
+    if (!ligado || !v.anim || document.hidden) {
+      if (mostrado) { chat.style.removeProperty("--cine-rx"); chat.style.removeProperty("--cine-ry"); mostrado = ""; }
+      return;
+    }
+    if (t - antes < 33) return;
+    const passo = Math.min(t - antes, 66) / 1000 * v.ritmo; antes = t;
+    const r = Math.min(devicePixelRatio || 1, 1.5), l = ceu.clientWidth, a = ceu.clientHeight;
+    if (ceu.width !== Math.round(l * r) || ceu.height !== Math.round(a * r)) { ceu.width = Math.round(l * r); ceu.height = Math.round(a * r); }
+    forca += ((processando.style.display === "block" ? 1 : 0) - forca) * 0.08;
+    impulso *= 0.9;
+    camera.x += (alvo.x - camera.x) * 0.07; camera.y += (alvo.y - camera.y) * 0.07;
+    alvo.x *= 0.99; alvo.y *= 0.99;
+    const rx = (-camera.y * 9).toFixed(1) + "deg", ry = (camera.x * 12).toFixed(1) + "deg";
+    if (mostrado !== rx + ry) { chat.style.setProperty("--cine-rx", rx); chat.style.setProperty("--cine-ry", ry); mostrado = rx + ry; }
+    const pressa = forca + impulso * 2, cx = l / 2 - camera.x * 50, cy = a * 0.42 - camera.y * 40, raio = Math.hypot(l, a) * 0.6;
+    x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, l, a); x.lineCap = "round";
+    // o piso só aparece na conversa nova
+    piso += ((chat.querySelector(".vazio") ? 1 : 0) - piso) * 0.08;
+    andou = (andou + passo * (0.55 + pressa * 3)) % 1;
+    if (piso > 0.02) desenharPiso(l, a, v);
+    estrelas.forEach((e, i) => {
+      e.d += passo * e.z * (0.012 + pressa * 0.45) * (0.4 + e.d);
+      if (e.d > 1) { e.d = 0.04 + Math.random() * 0.15; e.a = Math.random() * 6.283; }
+      const cos = Math.cos(e.a), sen = Math.sin(e.a), d = e.d * raio, rastro = 0.5 + pressa * e.d * 46 * e.z;
+      x.globalAlpha = Math.min(1, 0.2 + e.d) * (0.55 + 0.45 * Math.sin(t / 600 + i));
+      x.strokeStyle = i % 4 === 0 ? v.c2 : i % 3 === 0 ? v.c1 : "#e9d5ff";
+      x.lineWidth = e.z * 1.8;
+      x.beginPath(); x.moveTo(cx + cos * d, cy + sen * d); x.lineTo(cx + cos * (d + rastro), cy + sen * (d + rastro)); x.stroke();
+    });
+    x.globalAlpha = 1;
+  };
+  requestAnimationFrame(desenho);
+  if (window.nyraAplicar) nyraAplicar();
+})();
+</script>
+<!--/cinema-->
 </body>
 </html>
+
